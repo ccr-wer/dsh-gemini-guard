@@ -14,10 +14,12 @@ problems that other Gemini plugins leave open handled explicitly:
    not, it fails immediately with the minutes remaining instead of spinning. A
    stored API key takes over the same request when nothing was emitted yet.
 2. **An unstable proxy node is less likely to get the account flagged.** The guard
-   measures the exit address and holds back exactly the actions that are expensive
-   to get wrong: sign-in waits for the address to settle, token refresh moves ahead
-   of expiry (and is deferred to the edge while drifting), and requests drop to one
-   at a time with a gap. It lowers the chance of a check; it promises nothing more.
+   measures the exit address every 45 seconds and holds back exactly the actions
+   that are expensive to get wrong: sign-in waits for the address to settle, token
+   refresh moves ahead of expiry (and is deferred to the edge while drifting), and
+   requests drop to one at a time with a gap. **A failed probe is its own state** —
+   an outage reads as `offline` with the reason, never as a stale "stable". It
+   lowers the chance of a check; it promises nothing more.
 
 It also keeps a **spending ledger** (quota read before and after each request, so
 the page reports the real average cost and roughly how many requests remain) and

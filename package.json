@@ -1,6 +1,6 @@
 {
   "name": "dsh-gemini-guard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Gemini for DeepSeek Harness: a subscription (or API key) that never loses the step that hits the quota line, plus an egress guard that lowers the risk of a check when a proxy node moves.",
   "type": "module",
   "exports": {
