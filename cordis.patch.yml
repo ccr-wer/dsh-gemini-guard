@@ -1,0 +1,6 @@
+# One plugin owns the Gemini provider route, the Google-account sign-in,
+# quota reading and the settings surface. It leaves DSH's own model and web
+# configuration untouched.
+- insert:
+    - id: gemini-guard
+      name: 'dsh-gemini-guard'

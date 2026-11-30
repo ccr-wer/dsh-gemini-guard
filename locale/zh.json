@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Gemini 订阅",
+    "description": "在 DSH 中使用 Gemini 订阅：额度撞线时那一步不丢（等窗口重开续跑，或自动改用 API Key 接力），并有出口稳定性守卫降低换节点时的风控概率。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

@@ -1,0 +1,96 @@
+# dsh-gemini-guard
+
+Use a **Gemini subscription** (Google account, no API key, no Gemini CLI) in
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — with the two
+problems that other Gemini plugins leave open handled explicitly:
+
+1. **The step that hits the quota line does not die.** On a 429 the plugin reads the
+   server's reset instant and parks the step: if the window reopens inside your
+   ceiling (10 minutes by default) it **re-runs the same step in the same turn**; if
+   not, it fails immediately with the minutes remaining instead of spinning. A
+   stored API key takes over the same request when nothing was emitted yet.
+2. **An unstable proxy node is less likely to get the account flagged.** The guard
+   measures the exit address and holds back exactly the actions that are expensive
+   to get wrong: sign-in waits for the address to settle, token refresh moves ahead
+   of expiry (and is deferred to the edge while drifting), and requests drop to one
+   at a time with a gap. It lowers the chance of a check; it promises nothing more.
+
+It also keeps a **spending ledger** (quota read before and after each request, so
+the page reports the real average cost and roughly how many requests remain) and
+**never invents a model catalog** — the model menu is empty until the account's own
+list is read.
+
+## Features
+
+- Settings → **Gemini subscription**: sign-in (browser PKCE + device code), quota
+  window, quota-line continuation policy, egress guard, API-key fallback, model
+  catalog with per-model connectivity tests.
+- Provider route `gemini-guard`: Gemini models in the composer model menu,
+  streaming translated into the harness chunk protocol, tool calls included, with
+  thought signatures replayed so multi-step tool rounds survive.
+- One adapter serves both access paths (`cloudcode-pa` for the subscription,
+  `generativelanguage` for a key) because both speak `GenerateContent`.
+
+## Install
+
+From npm, once published:
+
+```
+dsh plugin --profile desktop add dsh-gemini-guard
+```
+
+From this checkout (linked install):
+
+```
+Plugins → Add plugin → the absolute path of this directory
+```
+
+Then open **Settings → Gemini subscription**.
+
+## Requirements
+
+- DeepSeek Harness with the Web settings surface and a profile you can add bundles to.
+- Node.js 22 or newer.
+- Reachability to Google. Behind a proxy, set `HTTPS_PROXY` before launching DSH;
+  the plugin picks it up (via `undici` when available) and the egress guard uses the
+  same path.
+
+## State
+
+`<DSH_HOME>/state/gemini-guard/state.json` holds account markers, the discovered
+model catalog, the spending ledger and display preferences. OAuth tokens and API
+keys live in that file too and never reach the browser: the page only ever receives
+markers such as the email, tier and project id.
+
+## Known limits
+
+- **The Google calls were not exercised in the development environment** (that
+  machine cannot reach Google). The endpoints follow the public surface the Gemini
+  CLI uses; whether sign-in, quota and probes work depends on your network and
+  account eligibility. Failures are reported, never silently rerouted to a paid
+  provider.
+- The subscription path relies on Google tolerating a third-party client using that
+  desktop OAuth identity. If that changes, sign-in fails loudly; the API-key path
+  still works.
+- The route accepts text and tool calls; images and files reach the model as text
+  placeholders.
+- There is no built-in model catalog: before sign-in the menu offers nothing.
+
+Read [`docs/DETAIL.zh.md`](docs/DETAIL.zh.md) (Chinese) or
+[`docs/DETAIL.md`](docs/DETAIL.md) for the full operating contract.
+
+## Credits
+
+The Settings layout is modelled on
+**[dsh-codex-subscription](https://github.com/WSL043/dsh-codex-subscription)** by
+**WSL043** (MIT): its section/icon/tab/card structure, and the public DSH plugin
+conventions it exercises, shaped this surface. This is an independent
+implementation — no source was copied. The Gemini endpoints and the public
+installed-app OAuth client come from Google's
+[Gemini CLI](https://github.com/google-gemini/gemini-cli) (Apache-2.0). Full
+attribution, including the community plugins that framed the gaps this one targets:
+[`CREDITS.md`](CREDITS.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

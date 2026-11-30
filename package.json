@@ -1,0 +1,68 @@
+{
+  "name": "dsh-gemini-guard",
+  "version": "0.1.0",
+  "description": "Gemini for DeepSeek Harness: a subscription (or API key) that never loses the step that hits the quota line, plus an egress guard that lowers the risk of a check when a proxy node moves.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "CREDITS.md",
+    "LICENSE"
+  ],
+  "icon": "./icon.svg",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "gemini",
+    "google",
+    "subscription",
+    "oauth",
+    "quota",
+    "risk-control",
+    "proxy"
+  ],
+  "author": "ccr-wer",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ccr-wer/dsh-gemini-guard.git"
+  },
+  "homepage": "https://github.com/ccr-wer/dsh-gemini-guard",
+  "bugs": {
+    "url": "https://github.com/ccr-wer/dsh-gemini-guard/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Gemini subscription",
+    "description": "Use a Gemini subscription in DSH without losing the step that hits the quota line, plus an egress stability guard that lowers the risk of a check when a proxy node moves.",
+    "detail": "docs/DETAIL.md"
+  }
+}
