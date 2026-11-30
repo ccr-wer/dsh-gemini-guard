@@ -1,5 +1,9 @@
 # dsh-gemini-guard
 
+[![npm version](https://img.shields.io/npm/v/dsh-gemini-guard?color=1f5fd0)](https://www.npmjs.com/package/dsh-gemini-guard)
+[![license](https://img.shields.io/npm/l/dsh-gemini-guard)](LICENSE)
+[![node](https://img.shields.io/node/v/dsh-gemini-guard)](package.json)
+
 Use a **Gemini subscription** (Google account, no API key, no Gemini CLI) in
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — with the two
 problems that other Gemini plugins leave open handled explicitly:
