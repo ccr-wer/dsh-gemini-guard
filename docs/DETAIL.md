@@ -38,12 +38,17 @@ guarantee an account is never asked to verify, and it forges nothing.**
 
 What it does:
 
-1. **Measure the exit** — the probe address (Cloudflare's plain-text trace by
-   default, replaceable on the page) reports the exit IP and region, cached for
-   60 seconds. A failed probe blocks nothing; the page just shows "not measured".
+1. **Measure the exit** — the plugin probes the exit IP and region every 45 seconds
+   (Cloudflare's plain-text trace by default, replaceable on the page). **A failed
+   probe is its own state (`offline`)** — never "stable": the page shows the failure,
+   its reason and when the last measurement succeeded, and the guard treats it like a
+   drift (sign-in refused, refresh deferred, one request at a time). Probing only runs
+   once an account exists, so the plugin is not making background requests for someone
+   who never connected.
 2. **Judge stability** — a changed address restarts a stability clock
    (`drifting`); five unchanged minutes make it `stable`. History and the drift
-   count are kept.
+   count are kept, and a long stretch without a successful measurement (three probe
+   periods) also degrades to `offline`, so a timestamp alone can never read as stable.
 3. **Gate by action** — sign-in is refused outright while drifting (with the
    minutes remaining), token refresh runs 20 minutes ahead on a stable address
    and is deferred to the final minute while drifting, and requests keep running

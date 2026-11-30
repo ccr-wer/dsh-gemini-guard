@@ -83,7 +83,12 @@ window.__ModuleLoader__.load({
         egressGuard: '防风控守卫',
         egressStable: '地址稳定',
         egressDrifting: '刚漂移',
+        egressOffline: '探测失败',
         egressUnknown: '未探测',
+        egressMeasured: '上次测量',
+        egressJustNow: '刚刚',
+        egressMinutesAgo: '分钟前',
+        egressGuardOffHint: '守卫已关闭：登录、刷新与请求节奏都不再受限，上面的地址只用于显示。',
         egressIp: '出口',
         egressRegion: '地区',
         egressStableFor: '已稳定',
@@ -195,7 +200,12 @@ window.__ModuleLoader__.load({
         egressGuard: 'Risk-control guard',
         egressStable: 'Address stable',
         egressDrifting: 'Just moved',
+        egressOffline: 'Probe failed',
         egressUnknown: 'Not measured',
+        egressMeasured: 'measured',
+        egressJustNow: 'just now',
+        egressMinutesAgo: 'min ago',
+        egressGuardOffHint: 'Guard off: sign-in, refresh and request pacing are unrestricted; the address above is display-only.',
         egressIp: 'Exit',
         egressRegion: 'Region',
         egressStableFor: 'stable for',
@@ -375,19 +385,31 @@ window.__ModuleLoader__.load({
 
     function EgressCard(props) {
       const { t, status, busy, actions, pinDraft } = props
-      const egress = status?.egress ?? { phase: 'unknown', ip: '', loc: '', remainingMs: 0, stableForMs: 0, drifts: 0 }
+      const egress = status?.egress ?? {
+        phase: 'unknown', ip: '', loc: '', remainingMs: 0, stableForMs: 0, drifts: 0,
+        measuredAgoMs: 0, failures: 0, lastError: '',
+      }
       const guard = status?.preferences?.egressGuard ?? 'on'
       const pinned = status?.preferences?.pinnedIp ?? ''
       const phaseLabel = egress.phase === 'stable' ? t('egressStable')
-        : egress.phase === 'drifting' ? t('egressDrifting') : t('egressUnknown')
-      const phaseClass = egress.phase === 'stable' ? ' is-ok' : egress.phase === 'drifting' ? ' is-warn' : ''
+        : egress.phase === 'drifting' ? t('egressDrifting')
+          : egress.phase === 'offline' ? t('egressOffline') : t('egressUnknown')
+      const phaseClass = egress.phase === 'stable' ? ' is-ok'
+        : egress.phase === 'drifting' ? ' is-warn'
+          : egress.phase === 'offline' ? ' is-error' : ''
+      const dotClass = egress.phase === 'stable' ? ' is-on' : (egress.phase === 'drifting' || egress.phase === 'offline') ? ' is-key' : ''
+      // "measured N min ago" is shown so a stale reading can never masquerade as
+      // a live one; a failed probe says so in its own phase.
+      const measuredText = !Number.isFinite(egress.measuredAgoMs) ? ''
+        : egress.measuredAgoMs < 60_000 ? `${t('egressMeasured')} ${t('egressJustNow')}`
+          : `${t('egressMeasured')} ${Math.round(egress.measuredAgoMs / 60_000)} ${t('egressMinutesAgo')}`
       return h(Card, {
         title: t('egressTitle'),
         actions: h(Button, { onClick: () => actions.probeEgress(), busy: busy === 'egress' },
           busy === 'egress' ? t('egressProbing') : t('egressProbe')),
       }, [
         h('div', { className: 'gx-egress', key: 'head' }, [
-          h('span', { className: `gx-dot${egress.phase === 'stable' ? ' is-on' : egress.phase === 'drifting' ? ' is-key' : ''}`, key: 'dot' }),
+          h('span', { className: `gx-dot${dotClass}`, key: 'dot' }),
           h('code', { className: 'gx-mono', key: 'ip' }, egress.ip === '' ? '—' : egress.ip),
           egress.loc === '' ? null : h('span', { className: 'gx-chip', key: 'loc' }, egress.loc),
           h('span', { className: `gx-egress-phase${phaseClass}`, key: 'phase' }, phaseLabel),
@@ -397,6 +419,7 @@ window.__ModuleLoader__.load({
           egress.phase === 'stable'
             ? h('span', { className: 'gx-hint', key: 'for' }, `${t('egressStableFor')} ${Math.max(1, Math.round(egress.stableForMs / 60000))} ${t('egressMinutes')}`)
             : null,
+          measuredText === '' ? null : h('span', { className: 'gx-hint', key: 'measured' }, measuredText),
         ]),
         h('div', { className: 'gx-field', key: 'guard' }, [
           h('span', { className: 'gx-field-label', key: 'label' }, t('egressGuard')),
@@ -410,8 +433,14 @@ window.__ModuleLoader__.load({
             ],
             onChange: value => actions.setPreference('egressGuard', value),
           }),
+          guard === 'off' ? h('span', { className: 'gx-chip', key: 'off' }, t('egressGuardOff')) : null,
         ]),
-        h('p', { className: 'gx-hint', key: 'hint' }, t('egressHint')),
+        guard === 'off'
+          ? h('p', { className: 'gx-warn', key: 'offhint', role: 'status' }, t('egressGuardOffHint'))
+          : h('p', { className: 'gx-hint', key: 'hint' }, t('egressHint')),
+        egress.phase === 'offline' && egress.lastError !== ''
+          ? h('p', { className: 'gx-warn', key: 'lastError', role: 'status' }, `${t('egressProbeFailed')}${egress.lastError}`)
+          : null,
         status?.proxy === false ? h('p', { className: 'gx-hint', key: 'noproxy' }, t('egressNoProxy')) : null,
         h('div', { className: 'gx-inline', key: 'pin' }, [
           h('input', {
@@ -430,9 +459,6 @@ window.__ModuleLoader__.load({
         ]),
         pinned !== '' ? h('p', { className: 'gx-hint', key: 'pinned' }, `${t('egressPinned')} · ${pinned}`) : null,
         egress.pinnedMismatch === true ? h('p', { className: 'gx-warn', key: 'mismatch', role: 'status' }, t('egressPinMismatch')) : null,
-        egress.probeError === undefined || egress.probeError === ''
-          ? null
-          : h('p', { className: 'gx-warn', key: 'probe', role: 'status' }, `${t('egressProbeFailed')}${egress.probeError}`),
       ])
     }
 
@@ -1039,6 +1065,7 @@ window.__ModuleLoader__.load({
 .gx-egress-phase{font-size:11px;font-weight:600;line-height:18px;color:var(--dsw-alias-label-secondary)}
 .gx-egress-phase.is-ok{color:var(--dsw-alias-state-success-primary,#18a058)}
 .gx-egress-phase.is-warn{color:var(--dsw-alias-state-warn-label,#d48806)}
+.gx-egress-phase.is-error{color:var(--dsw-alias-state-error-primary,#d03050)}
 .gx-models{display:flex;flex-direction:column;gap:2px}
 .gx-model{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 8px;border-radius:10px}
 .gx-model:hover{background:var(--dsw-alias-interactive-bg-hover)}

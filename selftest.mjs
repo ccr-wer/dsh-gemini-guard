@@ -16,7 +16,8 @@ process.env.DSH_HOME = home
 const { createStateStore, loadState, QUOTA_DISPLAYS } = await import('./lib/state.js')
 const { advertisedModels, isBakedLevel, isInternalModelId, resolveCatalogModel } = await import('./lib/catalog.js')
 const { estimateRunway, planResume, recordSpend } = await import('./lib/resume.js')
-const { describeEgress, foldEgress, gateAction, parseEgressProbe } = await import('./lib/egress.js')
+const { describeEgress, foldEgress, foldEgressFailure, gateAction, parseEgressProbe
+} = await import('./lib/egress.js')
 const { backoffFor } = await import('./lib/pacer.js')
 const { stateFile } = await import('./lib/paths.js')
 
@@ -158,7 +159,7 @@ try {
   const drifting = describeEgress(egressMoved, { now: t0 + 180_000, stableMs: 5 * 60_000 })
   assert.equal(drifting.phase, 'drifting')
   assert.equal(drifting.remainingMs, 240_000)
-  const settled = describeEgress(egressMoved, { now: t0 + 500_000, stableMs: 5 * 60_000 })
+  const settled = describeEgress(egressMoved, { now: t0 + 500_000, stableMs: 5 * 60_000, offlineAfterMs: 10 * 60_000 })
   assert.equal(settled.phase, 'stable')
 
   // While drifting: sign-in is refused, refresh is deferred, requests are paced.
@@ -183,6 +184,38 @@ try {
   assert.equal(backoffFor(1), 2000)
   assert.equal(backoffFor(2), 4000)
   assert.equal(backoffFor(99), 30_000)
+
+  /* ------------------------------------------------------------ outages */
+
+  // A failed probe must not leave the last "stable" verdict standing.
+  const failedOnce = foldEgressFailure(egressMoved, 'fetch failed', { now: t0 + 300_000 })
+  assert.equal(failedOnce.failures, 1)
+  assert.equal(failedOnce.at, egressMoved.at, 'the last successful reading is preserved')
+  const offline = describeEgress(failedOnce, { now: t0 + 300_000, stableMs: 5 * 60_000, offlineAfterMs: 10 * 60_000 })
+  assert.equal(offline.phase, 'offline')
+  assert.equal(offline.lastError, 'fetch failed')
+  assert.equal(offline.failures, 1)
+
+  // Even with no recorded failure, a measurement that stopped ages into offline:
+  // that is the "monitor died" case, which must not read as stable forever.
+  const stalled = describeEgress(egressMoved, { now: t0 + 900_000, stableMs: 5 * 60_000, offlineAfterMs: 3 * 60_000 })
+  assert.equal(stalled.phase, 'offline')
+
+  // Recovery clears the streak and restores the address verdict.
+  const recovered = foldEgress(failedOnce, { ip: egressMoved.ip, loc: 'SG' }, { now: t0 + 360_000 })
+  assert.equal(recovered.failures, 0)
+  assert.equal(recovered.lastError, '')
+  assert.equal(describeEgress(recovered, { now: t0 + 500_000, stableMs: 5 * 60_000 }).phase, 'stable')
+
+  // While offline, sign-in is refused rather than attempted on a path that may
+  // change under the callback.
+  const offlineLogin = gateAction({ kind: 'login', state: offline, guard: 'on', minIntervalMs: 3000 })
+  assert.equal(offlineLogin.allow, false)
+  assert.ok(offlineLogin.reason.includes('探测失败'))
+  assert.equal(gateAction({ kind: 'refresh', state: offline, guard: 'on' }).allow, 'defer')
+  const offlineRequest = gateAction({ kind: 'request', state: offline, guard: 'on', minIntervalMs: 3000 })
+  assert.equal(offlineRequest.allow, true)
+  assert.equal(offlineRequest.maxConcurrent, 1)
 
   console.log('selftest ok')
 } finally {

@@ -110,12 +110,11 @@ export function apply(ctx, config = {}) {
   /** One pacer per mounted plugin: a single account per host profile. */
   const pacer = createPacer()
 
-  /** Current egress description, always measured lazily. */
-  const egressState = async (signal) => {
+  /** Current egress description for the page: never blocks on a probe. */
+  const egressState = async () => {
     try {
-      return await egress.state(signal)
+      return await egress.snapshot()
     } catch (error) {
-      if (signal?.aborted === true) throw error
       return { ...describeEgress(undefined), guard: prefs?.egressGuard ?? 'on', probeError: messageOf(error) }
     }
   }
@@ -301,7 +300,7 @@ export function apply(ctx, config = {}) {
         runway: estimateRunway(state.ledger, overallOf(quota.buckets)),
         ledger: { requests: state.ledger.requests, lastUsed: state.ledger.lastUsed, updatedAt: state.ledger.updatedAt },
         relay: state.relay,
-        egress: await egressState(signal),
+        egress: await egressState(),
         pacing: pacer.snapshot(),
         catalog: { source: catalogMeta.source, at: catalogMeta.at, discovered: discovered.length, advertised: advertised.length },
         proxy: (await activeProxy()) !== '',
@@ -363,7 +362,7 @@ export function apply(ctx, config = {}) {
         if (signal?.aborted === true) throw error
         return failure('operation-error', `探测出口失败：${messageOf(error)}`)
       }
-      return success({ egress: await egressState(signal) })
+      return success({ egress: await egressState() })
     }
     if (endpoint === 'egress/pin') {
       const ip = typeof input.ip === 'string' ? input.ip.trim() : ''
@@ -586,6 +585,15 @@ export function apply(ctx, config = {}) {
       adapterHandle?.()
     }
   }, 'gemini-guard: provider route')
+
+  // Measure the exit on a schedule: a timestamp alone must never read as "stable",
+  // and an outage has to become visible to both the page and the guard. It stays
+  // silent until an account exists, so no periodic request runs for a plugin that
+  // was never connected.
+  ctx.effect(() => egress.monitor({
+    intervalMs: 45_000,
+    enabled: () => credential !== null,
+  }), 'gemini-guard: egress monitoring')
 
   // Restore the persisted account before the first request; the adapter reports
   // MISSING_CREDENTIAL until then, which is the same answer an empty profile gets.
