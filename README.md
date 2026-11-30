@@ -33,7 +33,7 @@ list is read.
 
 ## Install
 
-From npm, once published:
+From npm ([dsh-gemini-guard](https://www.npmjs.com/package/dsh-gemini-guard)):
 
 ```
 dsh plugin --profile desktop add dsh-gemini-guard
