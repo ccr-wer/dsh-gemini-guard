@@ -89,6 +89,7 @@ window.__ModuleLoader__.load({
         egressJustNow: '刚刚',
         egressMinutesAgo: '分钟前',
         egressGuardOffHint: '守卫已关闭：登录、刷新与请求节奏都不再受限，上面的地址只用于显示。',
+        egressDisplayOnly: '仅显示',
         egressIp: '出口',
         egressRegion: '地区',
         egressStableFor: '已稳定',
@@ -206,6 +207,7 @@ window.__ModuleLoader__.load({
         egressJustNow: 'just now',
         egressMinutesAgo: 'min ago',
         egressGuardOffHint: 'Guard off: sign-in, refresh and request pacing are unrestricted; the address above is display-only.',
+        egressDisplayOnly: 'Display only',
         egressIp: 'Exit',
         egressRegion: 'Region',
         egressStableFor: 'stable for',
@@ -391,13 +393,19 @@ window.__ModuleLoader__.load({
       }
       const guard = status?.preferences?.egressGuard ?? 'on'
       const pinned = status?.preferences?.pinnedIp ?? ''
-      const phaseLabel = egress.phase === 'stable' ? t('egressStable')
-        : egress.phase === 'drifting' ? t('egressDrifting')
-          : egress.phase === 'offline' ? t('egressOffline') : t('egressUnknown')
-      const phaseClass = egress.phase === 'stable' ? ' is-ok'
-        : egress.phase === 'drifting' ? ' is-warn'
-          : egress.phase === 'offline' ? ' is-error' : ''
-      const dotClass = egress.phase === 'stable' ? ' is-on' : (egress.phase === 'drifting' || egress.phase === 'offline') ? ' is-key' : ''
+      // With the guard off the reading is informational only, so it must not be
+      // labelled "stable" (which implies enforcement) and has no phase colour.
+      const phaseLabel = guard === 'off' ? t('egressDisplayOnly')
+        : egress.phase === 'stable' ? t('egressStable')
+          : egress.phase === 'drifting' ? t('egressDrifting')
+            : egress.phase === 'offline' ? t('egressOffline') : t('egressUnknown')
+      const phaseClass = guard === 'off' ? ''
+        : egress.phase === 'stable' ? ' is-ok'
+          : egress.phase === 'drifting' ? ' is-warn'
+            : egress.phase === 'offline' ? ' is-error' : ''
+      const dotClass = guard === 'off' ? ''
+        : egress.phase === 'stable' ? ' is-on'
+          : (egress.phase === 'drifting' || egress.phase === 'offline') ? ' is-key' : ''
       // "measured N min ago" is shown so a stale reading can never masquerade as
       // a live one; a failed probe says so in its own phase.
       const measuredText = !Number.isFinite(egress.measuredAgoMs) ? ''
@@ -433,7 +441,6 @@ window.__ModuleLoader__.load({
             ],
             onChange: value => actions.setPreference('egressGuard', value),
           }),
-          guard === 'off' ? h('span', { className: 'gx-chip', key: 'off' }, t('egressGuardOff')) : null,
         ]),
         guard === 'off'
           ? h('p', { className: 'gx-warn', key: 'offhint', role: 'status' }, t('egressGuardOffHint'))

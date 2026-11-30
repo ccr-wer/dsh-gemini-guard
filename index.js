@@ -592,7 +592,9 @@ export function apply(ctx, config = {}) {
   // was never connected.
   ctx.effect(() => egress.monitor({
     intervalMs: 45_000,
-    enabled: () => credential !== null,
+    // No periodic request for a plugin that was never connected, and none while
+    // the guard is off — then the reading is display-only.
+    enabled: () => credential !== null && (prefs?.egressGuard ?? 'on') !== 'off',
   }), 'gemini-guard: egress monitoring')
 
   // Restore the persisted account before the first request; the adapter reports
