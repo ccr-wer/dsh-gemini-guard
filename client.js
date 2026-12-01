@@ -19,6 +19,18 @@ window.__ModuleLoader__.load({
     const PACKAGE = 'dsh-gemini-guard'
     const PROVIDER = 'gemini-guard'
 
+    /**
+     * Card-friendly providers that DSH can already route without this plugin:
+     * they speak the OpenAI-compatible protocol the dormant pi-ai adapter serves.
+     * Model ids move, so each row names a family rather than fixed ids.
+     */
+    const ALT_PROVIDERS = Object.freeze([
+      { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', noteKey: 'altOpenrouter' },
+      { name: 'Groq', base: 'https://api.groq.com/openai/v1', noteKey: 'altGroq' },
+      { name: 'xAI Grok', base: 'https://api.x.ai/v1', noteKey: 'altXai' },
+      { name: 'Mistral', base: 'https://api.mistral.ai/v1', noteKey: 'altMistral' },
+    ])
+
     /* ------------------------------------------------------------------ copy */
 
     const dictionaries = {
@@ -121,6 +133,15 @@ window.__ModuleLoader__.load({
         riskVerifyStep3: '短信提示「此号码验证次数过多」是个号段限制，换一个能收短信的号码即可，不必与账号绑定。',
         riskVerifyStep4: '验证通过前别发任何请求；通过后在页面「解除冷却」，并把当前出口固定下来。',
         riskOpenVerify: '打开官方验证页',
+        altTitle: '备用提供方（卡可直接付）',
+        altHint: '这些走 OpenAI 兼容接口，DSH 自带的模型路由已经支持：设置 → 模型 → 添加提供方，选 OpenAI 兼容 / 自定义网关，填下面的 Base URL 和你的 Key 即可，不需要装别的插件。模型 id 会变，以该服务的 /models 列表为准。',
+        altCopy: '复制 Base URL',
+        altCopied: '已复制',
+        altNote: '需要代理才能访问的，先把代理配好再填；Key 只在宿主侧使用。',
+        altOpenrouter: '一个 Key 通吃多家：Llama / Qwen / DeepSeek / Grok / Gemini 都有',
+        altGroq: '速度极快、单价低：Llama、Qwen、Kimi 等开源模型',
+        altXai: 'Grok 系列，定位对标 Gemini Pro',
+        altMistral: '欧洲合规路线，Mistral Large / Medium',
         apiTitle: 'API Key 兜底',
         apiHint: '没有订阅额度、或想用 AI Studio 的免费额度时，可以填一个 Gemini API Key。保存后会改用 Key 直接调用，不再走账号额度。',
         apiPlaceholder: '粘贴以 AIza 开头的 Key',
@@ -255,6 +276,15 @@ window.__ModuleLoader__.load({
         riskVerifyStep3: 'If SMS says this number has been used too often, that is a per-number limit — any number that receives SMS works, it need not belong to the account.',
         riskVerifyStep4: 'Send no requests until verification passes; afterwards press clear-cooldown and pin the current exit address.',
         riskOpenVerify: 'Open the official verification page',
+        altTitle: 'Alternative providers (card-friendly)',
+        altHint: 'These speak the OpenAI-compatible protocol that DSH already routes: Settings → Models → add a provider, choose OpenAI-compatible / custom gateway, then paste the Base URL below and your key. No extra plugin. Model ids change — trust the service\'s /models list.',
+        altCopy: 'Copy Base URL',
+        altCopied: 'Copied',
+        altNote: 'Providers that need a proxy: set the proxy first. The key is only ever used on the host side.',
+        altOpenrouter: 'One key, many vendors: Llama / Qwen / DeepSeek / Grok / Gemini',
+        altGroq: 'Very fast and cheap: open models such as Llama, Qwen, Kimi',
+        altXai: 'Grok models, positioned against Gemini Pro',
+        altMistral: 'EU-compliance route: Mistral Large / Medium',
         apiTitle: 'API key fallback',
         apiHint: 'Use a Gemini API key when the account has no subscription entitlement, or to spend AI Studio quota instead.',
         apiPlaceholder: 'Paste a key starting with AIza',
@@ -720,6 +750,33 @@ window.__ModuleLoader__.load({
       return t('catalogBuiltin')
     }
 
+    function AltProviders(props) {
+      const { t } = props
+      const [copied, setCopied] = React.useState('')
+      const copy = async (base) => {
+        try {
+          await navigator.clipboard.writeText(base)
+          setCopied(base)
+          setTimeout(() => setCopied(''), 1500)
+        } catch {
+          /* clipboard can be denied; the URL is still on screen to select */
+        }
+      }
+      return h(Card, { title: t('altTitle') }, [
+        h('p', { className: 'gx-hint', key: 'hint' }, t('altHint')),
+        h('div', { className: 'gx-alt-list', key: 'list' }, ALT_PROVIDERS.map(provider => h('div', {
+          className: 'gx-alt-row',
+          key: provider.name,
+        }, [
+          h('span', { className: 'gx-alt-name', key: 'name' }, provider.name),
+          h('code', { className: 'gx-mono gx-alt-base', key: 'base' }, provider.base),
+          h('span', { className: 'gx-hint gx-alt-note', key: 'note' }, t(provider.noteKey)),
+          h(Button, { key: 'copy', onClick: () => copy(provider.base) }, copied === provider.base ? t('altCopied') : t('altCopy')),
+        ]))),
+        h('p', { className: 'gx-hint', key: 'note2' }, t('altNote')),
+      ])
+    }
+
     function ModelsPanel(props) {
       const { t, status, models, catalog, busy, probe, error, actions } = props
       const defaultModel = status?.defaultModel ?? ''
@@ -772,6 +829,7 @@ window.__ModuleLoader__.load({
         status?.account?.signedIn === true || status?.account?.apiKeySet === true
           ? null
           : h('div', { key: 'need', className: 'gx-warn', role: 'status' }, t('needLogin')),
+        h(AltProviders, { key: 'alt', t }),
         error === '' ? null : h('div', { key: 'error', className: 'gx-error', role: 'alert' }, error),
       ])
     }
@@ -1173,6 +1231,11 @@ window.__ModuleLoader__.load({
 .gx-verify-title{margin:0;font-size:12px;font-weight:600;line-height:18px}
 .gx-verify-steps{margin:0;padding-inline-start:18px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
 .gx-verify-steps li{margin:2px 0}
+.gx-alt-list{display:flex;flex-direction:column;gap:6px}
+.gx-alt-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
+.gx-alt-name{flex:none;min-width:84px;font-weight:600;font-size:12px}
+.gx-alt-base{flex:0 1 auto;overflow-wrap:anywhere}
+.gx-alt-note{flex:1 1 180px;min-width:0}
 .gx-models{display:flex;flex-direction:column;gap:2px}
 .gx-model{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 8px;border-radius:10px}
 .gx-model:hover{background:var(--dsw-alias-interactive-bg-hover)}
