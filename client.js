@@ -1085,7 +1085,7 @@ window.__ModuleLoader__.load({
               apiKeyDraft,
               pinDraft,
             })
-          : h(ModelsPanel, { key: 'models-panel', t, status, models, catalog, providers, busy, probe, error, actions }),
+          : h(ModelsPanel, { key: 'models-panel', t, status, models, catalog, busy, probe, error, actions }),
       ])
     }
 
