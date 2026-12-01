@@ -94,6 +94,25 @@ asked to verify, and nothing here forges or automates a verification.
   network; the page shows the cooldown, the reason, and the last five events.
 - **Handled — clear the cooldown** resets it once the human has sorted the account out.
 
+## What this plugin does not do: a model-aggregation panel
+
+The Models tab ends with an **alternatives** card: four OpenAI-compatible services
+(OpenRouter / Groq / xAI / Mistral) with their Base URL, a copy button, a link to
+each console, and a read-only view of which model routes this profile already has.
+
+It deliberately stays a pointer:
+
+1. **no balance queries** — the APIs differ wildly and most (Groq / xAI / Mistral)
+   expose no balance at all, so a number would be invented;
+2. **no catalog aggregation** — DSH's own Models page already pulls `/models` and
+   creates routes; a second layer is duplication;
+3. **no payment handling** — no plugin in this ecosystem takes a card in-app; they
+   all open the official console, and so does this one.
+
+For a real balance/catalog panel use a dedicated plugin (for example
+`dsh-model-panel`, `dsh-balance-panel`, `dsh-openrouter-providers`); this plugin
+does not compete on that layer.
+
 ## What it adds
 
 - A **Gemini subscription** page in Settings with two tabs — Start and Models — for sign-in, quota and the default model.
