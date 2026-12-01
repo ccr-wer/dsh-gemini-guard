@@ -63,6 +63,37 @@ What it does:
 The guard is on by default; switching it off returns everything to plain
 pass-through.
 
+## What else Google watches
+
+The exit address is one dimension. Here is the rest, and where this plugin stands:
+
+| Dimension | What it looks like | Handling |
+|---|---|---|
+| Exit address / ASN / geo jump | one account, new address in minutes | ✅ egress guard: sign-in refused, refresh deferred, one request at a time |
+| Sensitive action on a fresh address | consent or token refresh right after a move | ✅ sign-in gate + refresh ahead/defer |
+| Burst and rhythm | per-second concurrency, a metronome-like cadence | ✅ token bucket (6 burst, 12/min) + jitter + concurrency cap |
+| Racing the reset second | first request fired exactly when the window opens | ✅ random 5–30 s courtesy delay after a reset |
+| Inconsistent client identity | user-agent, `x-goog-api-client` and the account-setup `pluginType/pluginVersion` disagreeing | ✅ all three come from `lib/identity.js`; the self-test pins the version to `package.json` |
+| Three kinds of 403 conflated | verification / disabled entitlement / plain refusal | ✅ `lib/risk.js` classifies each |
+| Retrying into the signal | hammering after a refusal turns "suspicious" into "confirmed" | ✅ breaker: verification or three refusals pause requests |
+| TLS / JA3 fingerprint | a non-official TLS profile | ❌ not attempted: that is fingerprint forgery, and it cannot change without swapping the TLS stack |
+| Account eligibility / region | Google's own policy | ❌ not attempted: reported honestly, never guessed around |
+| Content safety | a safety block on prompt or output | ❌ separate concern: `CONTENT_REFUSED`, not account risk control |
+
+**The boundary holds:** these lower the chance of a challenge and stop a small
+signal from becoming a large one. Nothing here guarantees an account will never be
+asked to verify, and nothing here forges or automates a verification.
+
+### Risk events and the breaker
+
+- A 403 is classified from its body: `verify` (with the official URL), `banned`,
+  `forbidden`, or `auth`.
+- Verification and disabled-entitlement refusals trip the breaker **immediately**;
+  plain refusals trip it at three inside a ten-minute window.
+- While it is open, requests are refused at the entry point without touching the
+  network; the page shows the cooldown, the reason, and the last five events.
+- **Handled — clear the cooldown** resets it once the human has sorted the account out.
+
 ## What it adds
 
 - A **Gemini subscription** page in Settings with two tabs — Start and Models — for sign-in, quota and the default model.

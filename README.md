@@ -36,6 +36,10 @@ list is read.
   thought signatures replayed so multi-step tool rounds survive.
 - One adapter serves both access paths (`cloudcode-pa` for the subscription,
   `generativelanguage` for a key) because both speak `GenerateContent`.
+- **Account-trouble breaker**: a 403 is classified (verification / disabled
+  entitlement / plain refusal), verification and repeated refusals pause requests
+  with a visible cooldown, and the page lists the recent events. Retrying into a
+  challenge is the one thing that makes it worse.
 
 ## Install
 

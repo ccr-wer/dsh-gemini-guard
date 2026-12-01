@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -18,7 +18,9 @@ const { advertisedModels, isBakedLevel, isInternalModelId, resolveCatalogModel }
 const { estimateRunway, planResume, recordSpend } = await import('./lib/resume.js')
 const { describeEgress, foldEgress, foldEgressFailure, gateAction, parseEgressProbe
 } = await import('./lib/egress.js')
-const { backoffFor } = await import('./lib/pacer.js')
+const { backoffFor, resetEtiquette, createPacer } = await import('./lib/pacer.js')
+const { classifyRisk, createBreaker } = await import('./lib/risk.js')
+const { PLUGIN_VERSION, PLUGIN_METADATA, CLIENT_USER_AGENT } = await import('./lib/identity.js')
 const { stateFile } = await import('./lib/paths.js')
 
 try {
@@ -216,6 +218,67 @@ try {
   const offlineRequest = gateAction({ kind: 'request', state: offline, guard: 'on', minIntervalMs: 3000 })
   assert.equal(offlineRequest.allow, true)
   assert.equal(offlineRequest.maxConcurrent, 1)
+
+  /* ------------------------------------------------------- risk classification */
+
+  // A 429 is ordinary and retryable; the others are not, and each carries advice.
+  assert.equal(classifyRisk({ status: 429, body: '' }).kind, 'ratelimit')
+  assert.equal(classifyRisk({ status: 429, body: '' }).retryable, true)
+  const verify = classifyRisk({
+    status: 403,
+    body: 'Unusual activity detected. Confirm it\'s you: https://accounts.google.com/verify?x=1',
+  })
+  assert.equal(verify.kind, 'verify')
+  assert.equal(verify.retryable, false)
+  assert.ok(verify.url.startsWith('https://accounts.google.com/'))
+  const banned = classifyRisk({ status: 403, body: 'This account has been disabled for policy violation.' })
+  assert.equal(banned.kind, 'banned')
+  assert.equal(classifyRisk({ status: 403, body: 'region not supported' }).kind, 'forbidden')
+  assert.equal(classifyRisk({ status: 401, body: '' }).kind, 'auth')
+  assert.equal(classifyRisk({ status: 400, body: 'bad request' }).kind, 'none')
+
+  // The breaker opens immediately for a verification/banned refusal, and by
+  // threshold for plain refusals inside its window.
+  const clock = { at: Date.parse('2026-12-01T04:00:00Z') }
+  const breaker = createBreaker({ now: () => clock.at, threshold: 3, windowMs: 10 * 60_000 })
+  assert.equal(breaker.snapshot().tripped, false)
+  breaker.record({ kind: 'forbidden', status: 403 })
+  breaker.record({ kind: 'forbidden', status: 403 })
+  assert.equal(breaker.snapshot().tripped, false)
+  breaker.record({ kind: 'forbidden', status: 403 })
+  assert.equal(breaker.snapshot().tripped, true)
+  // It closes by itself once the cooldown passes.
+  clock.at += 6 * 60_000
+  assert.equal(breaker.snapshot().tripped, false)
+
+  const verified = createBreaker({ now: () => clock.at })
+  verified.record({ kind: 'verify', status: 403, cooldownMs: 15 * 60_000, advice: '请先验证' })
+  const tripped = verified.snapshot()
+  assert.equal(tripped.tripped, true)
+  assert.ok(tripped.remainingMs >= 15 * 60_000 - 1000)
+  assert.equal(tripped.reason, '请先验证')
+  verified.reset()
+  assert.equal(verified.snapshot().tripped, false)
+
+  /* ------------------------------------------------------------- pacer shapes */
+
+  // Reset etiquette is a 5–30s random wait, never zero.
+  assert.equal(resetEtiquette(() => 0), 5000)
+  assert.equal(resetEtiquette(() => 0.999999), 29_999)
+  const pacer = createPacer({ random: () => 0.5 })
+  const configured = pacer.configure({ capacity: 3, refillPerMinute: 20, jitterRatio: 0.2 })
+  assert.equal(configured.capacity, 3)
+  assert.equal(configured.refillPerMinute, 20)
+  assert.equal(pacer.snapshot().tokens, 3)
+
+  /* ---------------------------------------------------------------- identity */
+
+  // The claimed version must match the manifest, or the client contradicts itself
+  // across the user-agent and the account-setup metadata.
+  const manifest = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
+  assert.equal(PLUGIN_VERSION, manifest.version)
+  assert.ok(CLIENT_USER_AGENT.includes(PLUGIN_VERSION))
+  assert.equal(PLUGIN_METADATA.pluginVersion, PLUGIN_VERSION)
 
   console.log('selftest ok')
 } finally {

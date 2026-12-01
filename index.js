@@ -21,7 +21,8 @@ import { GeminiRequestError, activeProxy } from './lib/http.js'
 import { createGeminiAdapter } from './lib/adapter.js'
 import { advertisedModels, isBakedLevel } from './lib/catalog.js'
 import { createEgressGuard, describeEgress } from './lib/egress.js'
-import { createPacer } from './lib/pacer.js'
+import { createPacer, resetEtiquette } from './lib/pacer.js'
+import { createBreaker } from './lib/risk.js'
 import { RESUME_CAPS_MS, estimateRunway, planResume, recordSpend } from './lib/resume.js'
 import { createStateStore } from './lib/state.js'
 
@@ -51,6 +52,7 @@ const RPC_ENDPOINTS = Object.freeze([
   'egress/probe',
   'egress/pin',
   'egress/clear-pin',
+  'risk/reset',
 ])
 
 const failure = (code, message) => ({ ok: false, error: { code, message, details: {} } })
@@ -109,6 +111,8 @@ export function apply(ctx, config = {}) {
   })
   /** One pacer per mounted plugin: a single account per host profile. */
   const pacer = createPacer()
+  /** Account-trouble breaker: verified/banned refusals open it, and it self-closes. */
+  const breaker = createBreaker()
 
   /** Current egress description for the page: never blocks on a probe. */
   const egressState = async () => {
@@ -302,6 +306,7 @@ export function apply(ctx, config = {}) {
         relay: state.relay,
         egress: await egressState(),
         pacing: pacer.snapshot(),
+        risk: breaker.snapshot(),
         catalog: { source: catalogMeta.source, at: catalogMeta.at, discovered: discovered.length, advertised: advertised.length },
         proxy: (await activeProxy()) !== '',
         stateFile: config.stateFileHint ?? '',
@@ -382,6 +387,12 @@ export function apply(ctx, config = {}) {
       }))
       prefs = saved.preferences
       return success({ pinnedIp: '' })
+    }
+    if (endpoint === 'risk/reset') {
+      // The human says the account is sorted out (or accepts the risk); the
+      // cooldown is theirs to clear.
+      breaker.reset()
+      return success({ risk: breaker.snapshot() })
     }
     if (endpoint === 'preferences/update') {
       let resumeChanged = false
@@ -522,7 +533,13 @@ export function apply(ctx, config = {}) {
       }
       state = await store.read()
     }
-    return planResume({ quota: { buckets }, model, capMs: state.preferences.resumeCapMs })
+    const plan = planResume({ quota: { buckets }, model, capMs: state.preferences.resumeCapMs })
+    // Do not fire at the exact instant the window reopens: a request burst on the
+    // reset second is a pattern no human produces.
+    if (Number.isFinite(plan.waitMs)) {
+      return { ...plan, waitMs: plan.waitMs + resetEtiquette() }
+    }
+    return plan
   }
 
   /** The stored API key as a continuation credential, when relaying is allowed. */
@@ -561,8 +578,23 @@ export function apply(ctx, config = {}) {
     planResume: decideResume,
     relayCredential,
     afterStream: noteStream,
+    /** Account trouble the breaker should know about. */
+    onRisk: (event) => {
+      const state = breaker.record(event)
+      log('warn', `risk event ${event.kind} (status ${event.status})`, state.tripped ? 'breaker open' : '')
+    },
     /** Wait for a paced slot before a request starts; the release is mandatory. */
     pace: async (signal) => {
+      const risk = breaker.snapshot()
+      if (risk.tripped) {
+        // The account already asked us to stop; a retry here is the worst answer.
+        const minutes = Math.max(1, Math.ceil(risk.remainingMs / 60_000))
+        throw new GeminiRequestError(
+          `风控冷却中（还剩约 ${minutes} 分钟）：${risk.reason}`,
+          'AUTH',
+          {},
+        )
+      }
       const gate = await egress.gate('request', signal)
       const release = await pacer.acquire({
         intervalMs: gate.minIntervalMs ?? 0,

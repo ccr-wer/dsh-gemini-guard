@@ -105,6 +105,16 @@ window.__ModuleLoader__.load({
         egressPinMismatch: '当前出口与固定地址不一致',
         egressNoProxy: '没有检测到 HTTP(S)_PROXY：直连时的出口就是这个网络的公网地址。',
         egressProbeFailed: '探测失败：',
+        riskTitle: '账号风控',
+        riskTripped: '已暂停请求',
+        riskRemaining: '还剩约',
+        riskNone: '最近没有触发风控事件。',
+        riskReset: '我已处理，解除冷却',
+        riskKind_verify: '要求验证',
+        riskKind_banned: '权限封禁',
+        riskKind_forbidden: '请求被拒',
+        riskKind_auth: '凭据失效',
+        riskKind_ratelimit: '限流',
         apiTitle: 'API Key 兜底',
         apiHint: '没有订阅额度、或想用 AI Studio 的免费额度时，可以填一个 Gemini API Key。保存后会改用 Key 直接调用，不再走账号额度。',
         apiPlaceholder: '粘贴以 AIza 开头的 Key',
@@ -223,6 +233,16 @@ window.__ModuleLoader__.load({
         egressPinMismatch: 'The current exit differs from the pinned address',
         egressNoProxy: 'No HTTP(S)_PROXY detected: the exit is this network\'s public address.',
         egressProbeFailed: 'Probe failed: ',
+        riskTitle: 'Account risk control',
+        riskTripped: 'Requests paused',
+        riskRemaining: 'about',
+        riskNone: 'No risk-control event recently.',
+        riskReset: 'Handled — clear the cooldown',
+        riskKind_verify: 'Verification required',
+        riskKind_banned: 'Entitlement disabled',
+        riskKind_forbidden: 'Request refused',
+        riskKind_auth: 'Credential rejected',
+        riskKind_ratelimit: 'Rate limited',
         apiTitle: 'API key fallback',
         apiHint: 'Use a Gemini API key when the account has no subscription entitlement, or to spend AI Studio quota instead.',
         apiPlaceholder: 'Paste a key starting with AIza',
@@ -469,6 +489,38 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function RiskCard(props) {
+      const { t, status, busy, actions } = props
+      const risk = status?.risk ?? { tripped: false, remainingMs: 0, reason: '', recent: [] }
+      const kindLabel = kind => {
+        const key = `riskKind_${kind}`
+        const text = t(key)
+        return text === key ? kind : text
+      }
+      return h(Card, {
+        title: t('riskTitle'),
+        actions: risk.tripped
+          ? h(Button, { onClick: () => actions.resetRisk(), busy: busy === 'risk' }, t('riskReset'))
+          : null,
+      }, [
+        risk.tripped
+          ? h('p', { className: 'gx-error', key: 'tripped', role: 'alert' },
+              `${t('riskTripped')} · ${t('riskRemaining')} ${Math.max(1, Math.ceil(risk.remainingMs / 60000))} ${t('egressMinutes')}`
+              + (risk.reason === '' ? '' : ` · ${risk.reason}`))
+          : h('p', { className: 'gx-hint', key: 'none' }, t('riskNone')),
+        risk.recent === undefined || risk.recent.length === 0
+          ? null
+          : h('div', { className: 'gx-risk-list', key: 'list' }, risk.recent.slice().reverse().map((event, index) => h('div', {
+              className: 'gx-risk-row',
+              key: `${event.at}-${index}`,
+            }, [
+              h('span', { className: 'gx-chip', key: 'kind' }, kindLabel(event.kind)),
+              h('code', { className: 'gx-mono', key: 'status' }, String(event.status)),
+              h('span', { className: 'gx-hint', key: 'time' }, timeText(new Date(event.at).toISOString())),
+            ]))),
+      ])
+    }
+
     function ResumeCard(props) {
       const { t, status, actions } = props
       const cap = status?.preferences?.resumeCapMs ?? 10 * 60 * 1000
@@ -560,6 +612,7 @@ window.__ModuleLoader__.load({
         }),
         h(ResumeCard, { key: 'resume', t, status, actions }),
         h(EgressCard, { key: 'egress', t, status, busy, actions, pinDraft }),
+        h(RiskCard, { key: 'risk', t, status, busy, actions }),
         h(Card, { key: 'display', title: t('displayTitle') }, [
           h('div', { className: 'gx-field', key: 'mode' }, [
             h('span', { className: 'gx-field-label', key: 'label' }, t('displayMode')),
@@ -944,6 +997,18 @@ window.__ModuleLoader__.load({
             fail(`${t('saveFailed')}`, problem)
           }
         },
+        async resetRisk() {
+          setBusy('risk')
+          setError('')
+          try {
+            await rpc('risk/reset', {})
+            await loadStatus()
+          } catch (problem) {
+            fail(`${t('requestFailed')}`, problem)
+          } finally {
+            setBusy('')
+          }
+        },
       }
 
       return h('div', { className: 'gx-root' }, [
@@ -1073,6 +1138,8 @@ window.__ModuleLoader__.load({
 .gx-egress-phase.is-ok{color:var(--dsw-alias-state-success-primary,#18a058)}
 .gx-egress-phase.is-warn{color:var(--dsw-alias-state-warn-label,#d48806)}
 .gx-egress-phase.is-error{color:var(--dsw-alias-state-error-primary,#d03050)}
+.gx-risk-list{display:flex;flex-direction:column;gap:4px}
+.gx-risk-row{display:flex;align-items:center;gap:8px;font-size:12px;line-height:18px;overflow-wrap:anywhere}
 .gx-models{display:flex;flex-direction:column;gap:2px}
 .gx-model{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 8px;border-radius:10px}
 .gx-model:hover{background:var(--dsw-alias-interactive-bg-hover)}
