@@ -53,6 +53,7 @@ const RPC_ENDPOINTS = Object.freeze([
   'egress/pin',
   'egress/clear-pin',
   'risk/reset',
+  'providers',
 ])
 
 const failure = (code, message) => ({ ok: false, error: { code, message, details: {} } })
@@ -387,6 +388,20 @@ export function apply(ctx, config = {}) {
       }))
       prefs = saved.preferences
       return success({ pinnedIp: '' })
+    }
+    if (endpoint === 'providers') {
+      // Which other model routes are actually wired in this profile. Read-only:
+      // the page uses it to tell "configured" from "not configured yet", instead
+      // of pretending it knows what the Models page holds.
+      let listed = []
+      try {
+        listed = ctx.llm.listProviders()
+          .filter(entry => entry.id !== PROVIDER && !String(entry.id).startsWith('deepseek'))
+          .map(entry => ({ id: entry.id, name: entry.name }))
+      } catch (error) {
+        log('warn', 'provider listing failed:', messageOf(error))
+      }
+      return success({ providers: listed })
     }
     if (endpoint === 'risk/reset') {
       // The human says the account is sorted out (or accepts the risk); the

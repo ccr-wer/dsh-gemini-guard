@@ -25,10 +25,34 @@ window.__ModuleLoader__.load({
      * Model ids move, so each row names a family rather than fixed ids.
      */
     const ALT_PROVIDERS = Object.freeze([
-      { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', noteKey: 'altOpenrouter' },
-      { name: 'Groq', base: 'https://api.groq.com/openai/v1', noteKey: 'altGroq' },
-      { name: 'xAI Grok', base: 'https://api.x.ai/v1', noteKey: 'altXai' },
-      { name: 'Mistral', base: 'https://api.mistral.ai/v1', noteKey: 'altMistral' },
+      {
+        name: 'OpenRouter',
+        base: 'https://openrouter.ai/api/v1',
+        billing: 'https://openrouter.ai/settings/credits',
+        match: ['openrouter'],
+        noteKey: 'altOpenrouter',
+      },
+      {
+        name: 'Groq',
+        base: 'https://api.groq.com/openai/v1',
+        billing: 'https://console.groq.com/settings/billing',
+        match: ['groq'],
+        noteKey: 'altGroq',
+      },
+      {
+        name: 'xAI Grok',
+        base: 'https://api.x.ai/v1',
+        billing: 'https://console.x.ai/home',
+        match: ['xai', 'x.ai', 'grok'],
+        noteKey: 'altXai',
+      },
+      {
+        name: 'Mistral',
+        base: 'https://api.mistral.ai/v1',
+        billing: 'https://console.mistral.ai/billing/',
+        match: ['mistral'],
+        noteKey: 'altMistral',
+      },
     ])
 
     /* ------------------------------------------------------------------ copy */
@@ -138,6 +162,11 @@ window.__ModuleLoader__.load({
         altCopy: '复制 Base URL',
         altCopied: '已复制',
         altNote: '需要代理才能访问的，先把代理配好再填；Key 只在宿主侧使用。',
+        altBilling: '充值 / 控制台',
+        altBound: '已接入',
+        altUnbound: '未接入',
+        altOthers: '这个 profile 里还注册了这些路由：',
+        altNone: '除了本插件，这个 profile 里还没有其他模型路由。',
         altOpenrouter: '一个 Key 通吃多家：Llama / Qwen / DeepSeek / Grok / Gemini 都有',
         altGroq: '速度极快、单价低：Llama、Qwen、Kimi 等开源模型',
         altXai: 'Grok 系列，定位对标 Gemini Pro',
@@ -281,6 +310,11 @@ window.__ModuleLoader__.load({
         altCopy: 'Copy Base URL',
         altCopied: 'Copied',
         altNote: 'Providers that need a proxy: set the proxy first. The key is only ever used on the host side.',
+        altBilling: 'Top up / console',
+        altBound: 'Connected',
+        altUnbound: 'Not connected',
+        altOthers: 'Other routes registered in this profile:',
+        altNone: 'No other model routes are registered in this profile yet.',
         altOpenrouter: 'One key, many vendors: Llama / Qwen / DeepSeek / Grok / Gemini',
         altGroq: 'Very fast and cheap: open models such as Llama, Qwen, Kimi',
         altXai: 'Grok models, positioned against Gemini Pro',
@@ -751,7 +785,7 @@ window.__ModuleLoader__.load({
     }
 
     function AltProviders(props) {
-      const { t } = props
+      const { t, providers } = props
       const [copied, setCopied] = React.useState('')
       const copy = async (base) => {
         try {
@@ -762,23 +796,41 @@ window.__ModuleLoader__.load({
           /* clipboard can be denied; the URL is still on screen to select */
         }
       }
+      const known = Array.isArray(providers) ? providers : []
+      // A preset counts as connected when a registered route names that vendor.
+      const boundTo = (preset) => known.find(route => preset.match.some(key =>
+        String(route.id).toLowerCase().includes(key) || String(route.name).toLowerCase().includes(key)))
+      const unmatched = known.filter(route => !ALT_PROVIDERS.some(preset => preset.match.some(key =>
+        String(route.id).toLowerCase().includes(key) || String(route.name).toLowerCase().includes(key))))
       return h(Card, { title: t('altTitle') }, [
         h('p', { className: 'gx-hint', key: 'hint' }, t('altHint')),
-        h('div', { className: 'gx-alt-list', key: 'list' }, ALT_PROVIDERS.map(provider => h('div', {
-          className: 'gx-alt-row',
-          key: provider.name,
-        }, [
-          h('span', { className: 'gx-alt-name', key: 'name' }, provider.name),
-          h('code', { className: 'gx-mono gx-alt-base', key: 'base' }, provider.base),
-          h('span', { className: 'gx-hint gx-alt-note', key: 'note' }, t(provider.noteKey)),
-          h(Button, { key: 'copy', onClick: () => copy(provider.base) }, copied === provider.base ? t('altCopied') : t('altCopy')),
-        ]))),
+        h('div', { className: 'gx-alt-list', key: 'list' }, ALT_PROVIDERS.map((provider) => {
+          const bound = boundTo(provider)
+          return h('div', { className: 'gx-alt-row', key: provider.name }, [
+            h('span', { className: 'gx-alt-name', key: 'name' }, provider.name),
+            h('code', { className: 'gx-mono gx-alt-base', key: 'base' }, provider.base),
+            h('span', { className: 'gx-hint gx-alt-note', key: 'note' }, t(provider.noteKey)),
+            h('span', { className: `gx-chip${bound === undefined ? '' : ' is-accent'}`, key: 'state' },
+              bound === undefined ? t('altUnbound') : t('altBound')),
+            h(Button, { key: 'copy', onClick: () => copy(provider.base) }, copied === provider.base ? t('altCopied') : t('altCopy')),
+            h('a', {
+              key: 'billing',
+              className: 'gx-link gx-alt-link',
+              href: provider.billing,
+              target: '_blank',
+              rel: 'noreferrer noopener',
+            }, t('altBilling')),
+          ])
+        })),
+        h('p', { className: 'gx-hint', key: 'others' }, unmatched.length === 0
+          ? t('altNone')
+          : `${t('altOthers')}${unmatched.map(route => route.name || route.id).join('、')}`),
         h('p', { className: 'gx-hint', key: 'note2' }, t('altNote')),
       ])
     }
 
     function ModelsPanel(props) {
-      const { t, status, models, catalog, busy, probe, error, actions } = props
+      const { t, status, models, catalog, providers, busy, probe, error, actions } = props
       const defaultModel = status?.defaultModel ?? ''
       return h('div', { className: 'gx-panel' }, [
         h(Card, {
@@ -829,7 +881,7 @@ window.__ModuleLoader__.load({
         status?.account?.signedIn === true || status?.account?.apiKeySet === true
           ? null
           : h('div', { key: 'need', className: 'gx-warn', role: 'status' }, t('needLogin')),
-        h(AltProviders, { key: 'alt', t }),
+        h(AltProviders, { key: 'alt', t, providers }),
         error === '' ? null : h('div', { key: 'error', className: 'gx-error', role: 'alert' }, error),
       ])
     }
@@ -864,7 +916,8 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = React.useState('start')
       const [status, setStatus] = React.useState(null)
       const [models, setModels] = React.useState([])
-      const [catalog, setCatalog] = React.useState({ source: 'builtin', at: 0 })
+      const [catalog, setCatalog] = React.useState({ source: 'none', at: 0 })
+      const [providers, setProviders] = React.useState([])
       const [busy, setBusy] = React.useState('')
       const [error, setError] = React.useState('')
       const [login, setLogin] = React.useState(null)
@@ -888,7 +941,15 @@ window.__ModuleLoader__.load({
         try {
           const next = await rpc('models', {}, signal)
           setModels(Array.isArray(next?.models) ? next.models : [])
-          setCatalog({ source: next?.source ?? 'builtin', at: Number.isFinite(next?.at) ? next.at : 0 })
+          setCatalog({ source: next?.source ?? 'none', at: Number.isFinite(next?.at) ? next.at : 0 })
+          // Which other model routes this profile has wired. Read-only, so a
+          // failing read leaves the list empty rather than blocking the page.
+          try {
+            const listed = await rpc('providers', {}, signal)
+            setProviders(Array.isArray(listed?.providers) ? listed.providers : [])
+          } catch {
+            setProviders([])
+          }
         } catch (problem) {
           if (signal?.aborted !== true) fail(`${t('requestFailed')}`, problem)
         }
@@ -1143,7 +1204,7 @@ window.__ModuleLoader__.load({
               apiKeyDraft,
               pinDraft,
             })
-          : h(ModelsPanel, { key: 'models-panel', t, status, models, catalog, busy, probe, error, actions }),
+          : h(ModelsPanel, { key: 'models-panel', t, status, models, catalog, providers, busy, probe, error, actions }),
       ])
     }
 
@@ -1236,6 +1297,7 @@ window.__ModuleLoader__.load({
 .gx-alt-name{flex:none;min-width:84px;font-weight:600;font-size:12px}
 .gx-alt-base{flex:0 1 auto;overflow-wrap:anywhere}
 .gx-alt-note{flex:1 1 180px;min-width:0}
+.gx-alt-link{flex:none;font-size:12px}
 .gx-models{display:flex;flex-direction:column;gap:2px}
 .gx-model{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 8px;border-radius:10px}
 .gx-model:hover{background:var(--dsw-alias-interactive-bg-hover)}
