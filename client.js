@@ -115,6 +115,12 @@ window.__ModuleLoader__.load({
         riskKind_forbidden: '请求被拒',
         riskKind_auth: '凭据失效',
         riskKind_ratelimit: '限流',
+        riskVerifyTitle: '需要你本人完成 Google 验证',
+        riskVerifyStep1: '在做验证时用的那个网络上打开验证页（别一边挂节点一边验：验证通过的地址才是可信地址）。',
+        riskVerifyStep2: '优先点「试试其他方式」：备用邮箱、已登录设备确认、恢复代码，通常比短信更稳。',
+        riskVerifyStep3: '短信提示「此号码验证次数过多」是个号段限制，换一个能收短信的号码即可，不必与账号绑定。',
+        riskVerifyStep4: '验证通过前别发任何请求；通过后在页面「解除冷却」，并把当前出口固定下来。',
+        riskOpenVerify: '打开官方验证页',
         apiTitle: 'API Key 兜底',
         apiHint: '没有订阅额度、或想用 AI Studio 的免费额度时，可以填一个 Gemini API Key。保存后会改用 Key 直接调用，不再走账号额度。',
         apiPlaceholder: '粘贴以 AIza 开头的 Key',
@@ -243,6 +249,12 @@ window.__ModuleLoader__.load({
         riskKind_forbidden: 'Request refused',
         riskKind_auth: 'Credential rejected',
         riskKind_ratelimit: 'Rate limited',
+        riskVerifyTitle: 'Google wants you to verify this account',
+        riskVerifyStep1: 'Open the verification page on the network you will keep using — verifying through a rotating node teaches Google that the rotating address is the trusted one.',
+        riskVerifyStep2: 'Try "Try another way" first: backup email, a signed-in device, or recovery codes are usually steadier than SMS.',
+        riskVerifyStep3: 'If SMS says this number has been used too often, that is a per-number limit — any number that receives SMS works, it need not belong to the account.',
+        riskVerifyStep4: 'Send no requests until verification passes; afterwards press clear-cooldown and pin the current exit address.',
+        riskOpenVerify: 'Open the official verification page',
         apiTitle: 'API key fallback',
         apiHint: 'Use a Gemini API key when the account has no subscription entitlement, or to spend AI Studio quota instead.',
         apiPlaceholder: 'Paste a key starting with AIza',
@@ -497,6 +509,8 @@ window.__ModuleLoader__.load({
         const text = t(key)
         return text === key ? kind : text
       }
+      const verifyEvent = (risk.recent ?? []).slice().reverse().find(event => event.kind === 'verify')
+      const steps = [1, 2, 3, 4].map(index => t(`riskVerifyStep${index}`))
       return h(Card, {
         title: t('riskTitle'),
         actions: risk.tripped
@@ -518,6 +532,21 @@ window.__ModuleLoader__.load({
               h('code', { className: 'gx-mono', key: 'status' }, String(event.status)),
               h('span', { className: 'gx-hint', key: 'time' }, timeText(new Date(event.at).toISOString())),
             ]))),
+        verifyEvent === undefined
+          ? null
+          : h('div', { className: 'gx-verify', key: 'verify' }, [
+              h('p', { className: 'gx-verify-title', key: 'title' }, t('riskVerifyTitle')),
+              h('ol', { className: 'gx-verify-steps', key: 'steps' }, steps.map((text, index) => h('li', { key: index }, text))),
+              verifyEvent.url === ''
+                ? null
+                : h('a', {
+                    className: 'gx-link',
+                    key: 'open',
+                    href: verifyEvent.url,
+                    target: '_blank',
+                    rel: 'noreferrer noopener',
+                  }, t('riskOpenVerify')),
+            ]),
       ])
     }
 
@@ -1140,6 +1169,10 @@ window.__ModuleLoader__.load({
 .gx-egress-phase.is-error{color:var(--dsw-alias-state-error-primary,#d03050)}
 .gx-risk-list{display:flex;flex-direction:column;gap:4px}
 .gx-risk-row{display:flex;align-items:center;gap:8px;font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.gx-verify{padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;display:flex;flex-direction:column;gap:6px}
+.gx-verify-title{margin:0;font-size:12px;font-weight:600;line-height:18px}
+.gx-verify-steps{margin:0;padding-inline-start:18px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
+.gx-verify-steps li{margin:2px 0}
 .gx-models{display:flex;flex-direction:column;gap:2px}
 .gx-model{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 8px;border-radius:10px}
 .gx-model:hover{background:var(--dsw-alias-interactive-bg-hover)}
