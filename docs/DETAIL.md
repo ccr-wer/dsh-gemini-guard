@@ -96,18 +96,20 @@ asked to verify, and nothing here forges or automates a verification.
 
 ## What this plugin does not do: a model-aggregation panel
 
-The Models tab ends with an **alternatives** card: four OpenAI-compatible services
-(OpenRouter / Groq / xAI / Mistral) with their Base URL, a copy button, a link to
-each console, and a read-only view of which model routes this profile already has.
+There is **no** provider list, balance panel, model catalog or top-up entry here.
+A pointer card was built (four OpenAI-compatible Base URLs, console links, a
+read-only view of registered routes) and removed before release: next to the
+mature aggregation plugins it was a half-product, and keeping it invited people to
+mistake this for one of them.
 
-It deliberately stays a pointer:
+The three reasons hold:
 
-1. **no balance queries** — the APIs differ wildly and most (Groq / xAI / Mistral)
-   expose no balance at all, so a number would be invented;
-2. **no catalog aggregation** — DSH's own Models page already pulls `/models` and
-   creates routes; a second layer is duplication;
-3. **no payment handling** — no plugin in this ecosystem takes a card in-app; they
-   all open the official console, and so does this one.
+1. **balances are not queryable uniformly** — the APIs differ wildly and most
+   (Groq / xAI / Mistral) expose no balance at all, so a number would be invented;
+2. **the catalog should not be rebuilt** — DSH's own Models page already pulls
+   `/models` and creates routes;
+3. **payment was never in the plugin** — no plugin in this ecosystem takes a card
+   in-app; they all open the official console.
 
 For a real balance/catalog panel use a dedicated plugin (for example
 `dsh-model-panel`, `dsh-balance-panel`, `dsh-openrouter-providers`); this plugin
