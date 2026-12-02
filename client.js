@@ -1046,7 +1046,6 @@ window.__ModuleLoader__.load({
           h('div', { className: 'gx-head-main', key: 'main' }, [
             h('div', { className: 'gx-title-row', key: 'title' }, [
               h('h1', { className: 'gx-title', key: 'name' }, t('title')),
-              h('span', { className: 'gx-version', key: 'version' }, `v${status?.version ?? '…'}`),
             ]),
             h('p', { className: 'gx-blurb', key: 'blurb' }, t('blurb')),
           ]),
@@ -1098,7 +1097,6 @@ window.__ModuleLoader__.load({
 .gx-head-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .gx-title-row{display:flex;align-items:center;gap:8px}
 .gx-title{margin:0;font-size:16px;font-weight:600;line-height:24px}
-.gx-version{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}
 .gx-blurb{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
 .gx-head-actions{flex:none;display:flex;gap:8px}
 .gx-tabs{display:flex;gap:4px;border-bottom:1px solid var(--dsw-alias-border-l2);margin-bottom:2px}

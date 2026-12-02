@@ -21,6 +21,7 @@ import { GeminiRequestError, activeProxy } from './lib/http.js'
 import { createGeminiAdapter } from './lib/adapter.js'
 import { advertisedModels, isBakedLevel } from './lib/catalog.js'
 import { createEgressGuard, describeEgress } from './lib/egress.js'
+import { PLUGIN_VERSION } from './lib/identity.js'
 import { createPacer, resetEtiquette } from './lib/pacer.js'
 import { createBreaker } from './lib/risk.js'
 import { RESUME_CAPS_MS, estimateRunway, planResume, recordSpend } from './lib/resume.js'
@@ -31,7 +32,7 @@ export const inject = ['llm']
 
 /** The provider route this plugin owns. */
 export const PROVIDER = 'gemini-guard'
-export const VERSION = '0.1.0'
+export const VERSION = PLUGIN_VERSION
 const CHANNEL = 'gemini-guard'
 const QUOTA_FRESH_MS = 30_000
 
