@@ -189,14 +189,24 @@ try {
 
   /* ------------------------------------------------------------ outages */
 
-  // A failed probe must not leave the last "stable" verdict standing.
+  // A single dropped probe is not an outage: networks lose requests all the time.
+  // The first failure keeps the address verdict, and only the fourth consecutive
+  // one declares the link down.
   const failedOnce = foldEgressFailure(egressMoved, 'fetch failed', { now: t0 + 300_000 })
   assert.equal(failedOnce.failures, 1)
   assert.equal(failedOnce.at, egressMoved.at, 'the last successful reading is preserved')
-  const offline = describeEgress(failedOnce, { now: t0 + 300_000, stableMs: 5 * 60_000, offlineAfterMs: 10 * 60_000 })
+  const oneDown = describeEgress(failedOnce, { now: t0 + 300_000, stableMs: 5 * 60_000, offlineAfterMs: 10 * 60_000 })
+  assert.notEqual(oneDown.phase, 'offline', 'one failure must not declare an outage')
+  assert.equal(oneDown.failures, 1)
+  assert.equal(oneDown.lastError, 'fetch failed')
+
+  // Three consecutive failures (the default threshold) is an outage.
+  let streak = failedOnce
+  for (let index = 0; index < 2; index += 1) streak = foldEgressFailure(streak, 'fetch failed', { now: t0 + 300_000 })
+  assert.equal(streak.failures, 3)
+  const offline = describeEgress(streak, { now: t0 + 300_000, stableMs: 5 * 60_000, offlineAfterMs: 10 * 60_000 })
   assert.equal(offline.phase, 'offline')
-  assert.equal(offline.lastError, 'fetch failed')
-  assert.equal(offline.failures, 1)
+  assert.equal(offline.failures, 3)
 
   // Even with no recorded failure, a measurement that stopped ages into offline:
   // that is the "monitor died" case, which must not read as stable forever.
