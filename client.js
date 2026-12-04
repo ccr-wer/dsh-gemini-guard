@@ -1011,9 +1011,13 @@ window.__ModuleLoader__.load({
         },
         async pinEgress() {
           setError('')
+          const ip = pinDraft.trim()
           try {
-            await rpc('egress/pin', { ip: pinDraft.trim() })
+            await rpc('egress/pin', { ip })
+            // `egress/pin` persists the address; mirror it into the draft so the
+            // input shows what is actually stored, not what was typed.
             await loadStatus()
+            setPinDraft(ip)
           } catch (problem) {
             fail(`${t('saveFailed')}`, problem)
           }

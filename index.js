@@ -414,6 +414,15 @@ export function apply(ctx, config = {}) {
           preferences.probeUrl = input.probeUrl.trim().slice(0, 400)
           egressChanged = true
         }
+        // `pinnedIp` used to be writable only through `egress/pin`, so a page that
+        // saves the field as an ordinary preference silently could not persist it.
+        if (typeof input.pinnedIp === 'string') {
+          const pinnedIp = input.pinnedIp.trim().slice(0, 64)
+          if (pinnedIp === '' || /^[0-9a-fA-F.:]{3,64}$/u.test(pinnedIp)) {
+            preferences.pinnedIp = pinnedIp
+            egressChanged = true
+          }
+        }
         if (Number.isFinite(input.minIntervalMs)) {
           preferences.minIntervalMs = Math.max(0, Math.min(60_000, Math.round(input.minIntervalMs)))
         }
