@@ -46,7 +46,7 @@ jobs:
       - name: Syntax check every module
         shell: bash
         run: |
-          for file in index.js client.js lib/*.js selftest.mjs smoke.mjs platformtest.mjs; do
+          for file in index.js client.js lib/*.js selftest.mjs smoke.mjs platformtest.mjs polltest.mjs; do
             node --check "$file"
           done
 
@@ -55,6 +55,9 @@ jobs:
 
       - name: Client render smoke test
         run: node smoke.mjs
+
+      - name: Client status poll
+        run: node polltest.mjs
 
       - name: Platform assumptions
         run: node platformtest.mjs

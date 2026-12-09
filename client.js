@@ -845,6 +845,41 @@ window.__ModuleLoader__.load({
         return () => controller.abort()
       }, [loadStatus, loadModels])
 
+      // The host re-probes the egress every 45s, but this page used to read the
+      // status exactly once on mount, so every reading went stale until the user
+      // reloaded. Poll instead, quietly: a background refresh must never raise
+      // an error banner, and it must not fight a sign-in poll or a pending action
+      // for the same view.
+      React.useEffect(() => {
+        if (busy !== '' || loginId !== undefined) return undefined
+        const controller = new AbortController()
+        let inFlight = false
+        const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+        const tick = async () => {
+          // Skip while the tab is in the background: nobody is reading it, and
+          // the host keeps probing on its own regardless.
+          if (inFlight || hidden()) return
+          inFlight = true
+          try {
+            const next = await rpc('status', {}, controller.signal)
+            if (controller.signal.aborted !== true) setStatus(next)
+          } catch {
+            /* A stale reading beats an error the user did not ask for. */
+          } finally {
+            inFlight = false
+          }
+        }
+        const timer = setInterval(tick, 15_000)
+        // Coming back to the tab should not wait out the interval.
+        const onVisible = () => { if (!hidden()) void tick() }
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
+        return () => {
+          controller.abort()
+          clearInterval(timer)
+          if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+        }
+      }, [rpc, busy, loginId])
+
       // Poll exactly one in-flight sign-in attempt, and stop as soon as it settles.
       React.useEffect(() => {
         if (loginId === undefined || loginId === null) return undefined
