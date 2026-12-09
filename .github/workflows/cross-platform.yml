@@ -1,0 +1,101 @@
+name: cross-platform
+
+# The plugin claims to run on Windows, macOS and Linux. That claim is only worth
+# something if all three actually run its tests, so this matrix is the evidence.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # One broken platform must not hide the state of the other two.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ['22', '24']
+        exclude:
+          # Keep the matrix small: newest LTS on every OS, plus the floor on one.
+          - os: macos-latest
+            node: '24'
+          - os: windows-latest
+            node: '24'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      # No install step on purpose: the plugin has no dependencies, and a
+      # missing `npm ci` would fail here rather than hide a real dependency.
+      - name: Report the runner
+        shell: bash
+        run: |
+          node --version
+          node -e "console.log(process.platform, process.arch)"
+
+      - name: Syntax check every module
+        shell: bash
+        run: |
+          for file in index.js client.js lib/*.js selftest.mjs smoke.mjs platformtest.mjs; do
+            node --check "$file"
+          done
+
+      - name: Logic tests
+        run: node selftest.mjs
+
+      - name: Client render smoke test
+        run: node smoke.mjs
+
+      - name: Platform assumptions
+        run: node platformtest.mjs
+
+      # The client bundle is plain JavaScript loaded by the harness at runtime,
+      # so "it parses" is the strongest check available without a browser.
+      - name: The client bundle parses as a classic script
+        shell: bash
+        run: |
+          node --input-type=module -e "
+            import { readFile } from 'node:fs/promises'
+            const source = await readFile('client.js', 'utf8')
+            // Load it the way the harness does, with a stub loader, to prove the
+            // factory does not touch anything at import time.
+            const calls = []
+            globalThis.window = { __ModuleLoader__: { load: spec => calls.push(spec) } }
+            new Function('window', source)(globalThis.window)
+            if (calls.length !== 1) throw new Error('expected exactly one module registration, got ' + calls.length)
+            if (typeof calls[0].factory !== 'function') throw new Error('factory is not a function')
+            console.log('client bundle registered as', calls[0].id)
+          "
+
+  # A quick guard against the version drifting between the manifest and the
+  # constant the page reports.
+  version:
+    name: version consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: package.json and lib/identity.js must agree
+        shell: bash
+        run: |
+          node --input-type=module -e "
+            import { readFile } from 'node:fs/promises'
+            const manifest = JSON.parse(await readFile('package.json', 'utf8'))
+            const { PLUGIN_VERSION } = await import('./lib/identity.js')
+            if (manifest.version !== PLUGIN_VERSION) {
+              throw new Error('package.json is ' + manifest.version + ' but lib/identity.js is ' + PLUGIN_VERSION)
+            }
+            console.log('version', manifest.version, 'agrees')
+          "
