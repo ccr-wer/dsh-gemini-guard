@@ -65,6 +65,25 @@ Then open **Settings → Gemini subscription**.
   the plugin picks it up (via `undici` when available) and the egress guard uses the
   same path.
 
+## Platforms
+
+The plugin is plain ESM with no dependencies, and its tests run on all three
+platforms on every push:
+
+| Platform | Node 22 | Node 24 |
+| --- | --- | --- |
+| Linux (ubuntu) | ✅ | ✅ |
+| macOS (arm64) | ✅ | — |
+| Windows | ✅ | — |
+
+`platformtest.mjs` checks the filesystem behaviour the plugin actually depends on,
+not just its logic: a state path containing non-ASCII characters and a space,
+replacing an existing file through `rename` (which differs on Windows), POSIX
+permission bits (absent on Windows, where the file is created `0666`), UTF-8
+round-tripping, and loading a state file written with CRLF line endings.
+
+Run them locally with `node selftest.mjs && node smoke.mjs && node platformtest.mjs`.
+
 ## State
 
 `<DSH_HOME>/state/gemini-guard/state.json` holds account markers, the discovered
