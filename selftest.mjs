@@ -290,6 +290,19 @@ try {
   assert.ok(CLIENT_USER_AGENT.includes(PLUGIN_VERSION))
   assert.equal(PLUGIN_METADATA.pluginVersion, PLUGIN_VERSION)
 
+  // `pluginType` is a protobuf-JSON enum, not a label: the backend rejects any
+  // value outside its allowlist with 400 INVALID_ARGUMENT. 0.2.4 sent
+  // `GEMINI_CLI`, which does not exist, so every quota read failed. Pinning the
+  // exact members here means a typo cannot silently break sign-in again.
+  assert.equal(PLUGIN_METADATA.pluginType, 'GEMINI')
+  assert.equal(PLUGIN_METADATA.ideType, 'IDE_UNSPECIFIED')
+  assert.equal(PLUGIN_METADATA.platform, 'PLATFORM_UNSPECIFIED')
+  assert.equal(
+    Object.keys(PLUGIN_METADATA).length,
+    4,
+    'the metadata must carry exactly these four fields',
+  )
+
   console.log('selftest ok')
 } finally {
   await rm(home, { recursive: true, force: true })
