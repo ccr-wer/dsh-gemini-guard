@@ -27,12 +27,23 @@ subscription and does far more than this one.
 
 **[Gemini CLI](https://github.com/google-gemini/gemini-cli)** (Google, Apache-2.0)
 
-- The `cloudcode-pa.googleapis.com/v1internal:*` endpoints and their request
-  envelopes follow the surface the Gemini CLI uses.
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `lib/oauth.js` are the **public
-  installed-application OAuth client** that ships in that open-source CLI. Google
-  does not treat an installed-app secret as confidential, and it is not a user
-  credential. Attribution is given here because those values originated there.
+- The `GenerateContent` request surface and the `v1internal` call shapes follow
+  what that CLI documents in its open source.
+
+**[Antigravity](https://antigravity.google)** (Google) — the subscription backend
+this plugin now talks to, after Google retired the Gemini CLI consumer path in
+June 2026.
+
+- `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` in `lib/oauth.js` are the
+  **public installed-application OAuth client** of Google's own Antigravity
+  desktop app. Google ships the secret inside its installer, and community
+  projects publish the pair verbatim — it is not a user credential. Provenance:
+  [CLIProxyAPI `internal/auth/antigravity`](https://pkg.go.dev/github.com/router-for-me/CLIProxyAPI/v7@v7.2.69/internal/auth/antigravity#1)
+  and [codex2api `auth/antigravity_client.go`](https://github.com/james-6-23/codex2api/blob/v3.1.1/auth/antigravity_client.go).
+- The `daily-cloudcode-pa.googleapis.com` gateway, the three identity headers,
+  the request envelope and the `response`-wrapped SSE shape were mapped from
+  public community reverse-engineering of that app, cross-checked against the
+  migration checklist this plugin's maintainer compiled from live traffic.
 
 ## Community plugins that informed the gaps
 
@@ -65,8 +76,12 @@ model filtering and egress guard. No code or text from them is used here.
 客户端插件约定（`settings.section` 注册、`/api` RPC 通道、页面组合方式），我阅读过它的
 构建产物；但本仓库的组件、样式、文案与行为均为重新编写，**没有复制其源码**。
 
-Gemini 侧的端点与公开桌面客户端 OAuth 凭据来自 Google 开源的
-[Gemini CLI](https://github.com/google-gemini/gemini-cli)（Apache-2.0）。同类插件
+Gemini 侧的请求形状来自 Google 开源的
+[Gemini CLI](https://github.com/google-gemini/gemini-cli)（Apache-2.0）。2026 年 6 月
+Google 下线了 Gemini CLI 的个人订阅通道后，本插件改接 Antigravity 的
+`daily-cloudcode-pa` 网关：OAuth 凭据是 Google Antigravity 桌面端的**公开桌面客户端**
+（secret 随安装包分发，CLIProxyAPI 与 codex2api 均原样公开），网关地址、伪装头与信封
+格式来自社区对该客户端的公开逆向，并经本人抓包核对。同类插件
 LeonMinGod/dsh-gemini-subscription 与 qikairo7/dsh-gemini-pool 让我看清了生态已覆盖
 的范围与需要规避的坑（内部模型 id、换节点导致授权中断），本插件不与其比功能数量，
 只补它们留空的"额度撞线不丢步骤"和"出口稳定性守卫"。

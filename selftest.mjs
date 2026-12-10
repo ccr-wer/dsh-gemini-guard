@@ -243,7 +243,16 @@ try {
   assert.ok(verify.url.startsWith('https://accounts.google.com/'))
   const banned = classifyRisk({ status: 403, body: 'This account has been disabled for policy violation.' })
   assert.equal(banned.kind, 'banned')
-  assert.equal(classifyRisk({ status: 403, body: 'region not supported' }).kind, 'forbidden')
+  // Antigravity's numeric refusals: both mean "no code path fixes this", so both
+  // classify as banned and trip the breaker at once.
+  const region = classifyRisk({ status: 403, body: 'error 1008: region not supported' })
+  assert.equal(region.kind, 'banned')
+  assert.ok(region.advice.includes('1008'))
+  const noPermission = classifyRisk({ status: 403, body: 'PERMISSION_DENIED #3501: no Antigravity entitlement' })
+  assert.equal(noPermission.kind, 'banned')
+  assert.ok(noPermission.advice.includes('3501'))
+  // An ordinary 403 without a known signature stays retryable-with-care.
+  assert.equal(classifyRisk({ status: 403, body: 'plain denial' }).kind, 'forbidden')
   assert.equal(classifyRisk({ status: 401, body: '' }).kind, 'auth')
   assert.equal(classifyRisk({ status: 400, body: 'bad request' }).kind, 'none')
 
