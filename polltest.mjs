@@ -89,11 +89,19 @@ assert.ok(sections.length >= 1, 'the module must register a settings section')
  *
  * Hook order: 0 tab, 1 status, 2 models, 3 catalog, 4 busy, 5 error, 6 login,
  * 7 probe, 8 apiKeyDraft, 9 pinDraft.
+ *
+ * `rerender()` is the same render but keeps hook state, like React does on a
+ * state update inside one mount; `render()` always starts a fresh mount, like
+ * reopening the page.
  */
 function render(seed = {}) {
+  hookStates = []
+  return rerender(seed)
+}
+
+function rerender(seed = {}) {
   const t = (key) => (typeof key === 'string' ? key : '')
   hookCursor = 0
-  hookStates = []
   for (const [index, value] of Object.entries(seed)) hookStates[Number(index)] = value
   effects = []
   // The registered slot is a thin wrapper: calling it yields the element for the
@@ -201,8 +209,49 @@ assert.equal(
 )
 console.log('ok   no status poll while an action is busy')
 
+// 8. The pin draft refills from the stored preference when empty.
+//    A remount used to wipe it, so a pin that was still in force showed an empty
+//    input — the "the pin never sticks" report. Within one mount the refill runs
+//    when `status` arrives and the `[storedPin]` effect re-fires, which here is
+//    mount, settle, then `rerender` (state kept, like a real state update).
+reply = () => ({
+  ok: true,
+  value: { mode: null, preferences: { pinnedIp: '203.0.113.9' }, egress: { phase: 'stable', ip: '203.0.113.9' } },
+})
+render({ 9: '' })
+runEffects(effects)
+await settle()
+rerender()
+runEffects(effects)
+await settle()
+assert.equal(hookStates[9], '203.0.113.9', 'an empty pin draft must refill from the stored pin')
+console.log('ok   an empty pin draft refills from the stored pin')
+
+// 9. The refill never overwrites typing: a non-empty draft stays as typed.
+hookStates = []
+render({ 9: '198.51.100.7' })
+runEffects(effects)
+await settle()
+rerender()
+runEffects(effects)
+await settle()
+assert.equal(hookStates[9], '198.51.100.7', 'the refill must not overwrite a draft being typed')
+console.log('ok   the refill never overwrites a draft being typed')
+
+// 10. No refill when the server has no pin (e.g. after a clear).
+hookStates = []
+reply = () => ({ ok: true, value: { mode: null, preferences: { pinnedIp: '' }, egress: { phase: 'stable', ip: '' } } })
+render({ 9: '' })
+runEffects(effects)
+await settle()
+rerender()
+runEffects(effects)
+await settle()
+assert.equal(hookStates[9], '', 'no phantom refill after the pin is cleared')
+console.log('ok   no phantom refill after the pin is cleared')
+
 globalThis.setInterval = realSetInterval
 globalThis.clearInterval = realClearInterval
 
 console.log('')
-console.log('status poll ok (7 checks)')
+console.log('status poll ok (10 checks)')

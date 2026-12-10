@@ -819,6 +819,15 @@ window.__ModuleLoader__.load({
 
       const fail = (prefix, problem) => setError(`${prefix}${problem instanceof Error ? problem.message : String(problem)}`)
 
+      // The pinned IP lives on the server, but this draft is a plain useState('')
+      // that a remount wipes — so a page the user left and came back to showed an
+      // empty input over a pin that was still in force. Refill an empty draft from
+      // the server state; only when empty, so typing is never overwritten.
+      const storedPin = status?.preferences?.pinnedIp ?? ''
+      React.useEffect(() => {
+        if (pinDraft === '' && storedPin !== '') setPinDraft(storedPin)
+      }, [storedPin]) // pinDraft intentionally read loose: refill only the empty case
+
       const loadStatus = React.useCallback(async (signal) => {
         try {
           const next = await rpc('status', {}, signal)
@@ -1058,11 +1067,14 @@ window.__ModuleLoader__.load({
           }
         },
         async clearPin() {
-          setPinDraft('')
           setError('')
           try {
             await rpc('egress/clear-pin', {})
+            // Refresh first, then clear the draft: the refill effect runs on the
+            // state it can see, so clearing before the fresh status arrives would
+            // let it pull the old pin straight back into the input.
             await loadStatus()
+            setPinDraft('')
           } catch (problem) {
             fail(`${t('saveFailed')}`, problem)
           }
