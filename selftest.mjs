@@ -270,6 +270,17 @@ try {
   assert.equal(legacy.addresses.ipv6.ip, v6)
   assert.equal(legacy.changedAt, t0, 'stability clock anchors at the last measurement')
 
+  // A record with only one family (e.g. migrated from a single-address version)
+  // that sees the other family for the first time must inherit the existing
+  // clock — not start a fresh 5-minute "just moved" countdown.
+  const onlyV4 = normalizeEgressRecord({ ip: v4, loc: 'CN', at: t0, changedAt: t0, drifts: 0 })
+  const seenV6 = foldEgress(onlyV4, { ip: v6, loc: 'CN' }, { now: t0 + 16 * 60_000 })
+  assert.equal(seenV6.drifts, 0)
+  assert.equal(seenV6.activeFamily, 'ipv6')
+  assert.equal(seenV6.changedAt, t0, 'the first sighting inherits the existing clock')
+  assert.equal(describeEgress(seenV6, { now: t0 + 16 * 60_000, stableMs: 5 * 60_000, offlineAfterMs: 10 * 60_000 }).phase, 'stable')
+  assert.equal(describeEgress(seenV6, { now: t0 + 16 * 60_000, stableMs: 5 * 60_000 }).remainingMs, 0)
+
   /* ------------------------------------------------------- risk classification */
 
   // A 429 is ordinary and retryable; the others are not, and each carries advice.
