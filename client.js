@@ -104,6 +104,8 @@ window.__ModuleLoader__.load({
         egressPinSave: '固定',
         egressPinClear: '取消固定',
         egressPinMismatch: '当前出口与固定地址不一致',
+        egressDualStack: '双栈出口：',
+        egressAddressesHint: '这台机器同时拥有 IPv4 与 IPv6 公网地址，两者属于同一条线路，切换不算漂移。',
         egressNoProxy: '没有检测到 HTTP(S)_PROXY：直连时的出口就是这个网络的公网地址。',
         egressProbeFailed: '探测失败：',
         riskTitle: '账号风控',
@@ -239,6 +241,8 @@ window.__ModuleLoader__.load({
         egressPinSave: 'Pin',
         egressPinClear: 'Unpin',
         egressPinMismatch: 'The current exit differs from the pinned address',
+        egressDualStack: 'Dual-stack exit:',
+        egressAddressesHint: 'This host has both IPv4 and IPv6 public addresses on the same link; switching between them is not a drift.',
         egressNoProxy: 'No HTTP(S)_PROXY detected: the exit is this network\'s public address.',
         egressProbeFailed: 'Probe failed: ',
         riskTitle: 'Account risk control',
@@ -481,6 +485,13 @@ window.__ModuleLoader__.load({
           : h('p', { className: 'gx-hint', key: 'hint' }, t('egressHint')),
         egress.phase === 'offline' && egress.lastError !== ''
           ? h('p', { className: 'gx-warn', key: 'lastError', role: 'status' }, `${t('egressProbeFailed')}${egress.lastError}`)
+          : null,
+        Array.isArray(egress.addresses) && egress.addresses.length > 1
+          ? h('p', { className: 'gx-hint', key: 'dual', role: 'status' },
+            `${t('egressDualStack')} ${egress.addresses.join(' · ')}`)
+          : null,
+        Array.isArray(egress.addresses) && egress.addresses.length > 1
+          ? h('p', { className: 'gx-hint', key: 'dualhint' }, t('egressAddressesHint'))
           : null,
         status?.proxy === false ? h('p', { className: 'gx-hint', key: 'noproxy' }, t('egressNoProxy')) : null,
         h('div', { className: 'gx-inline', key: 'pin' }, [

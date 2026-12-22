@@ -16,7 +16,8 @@ process.env.DSH_HOME = home
 const { createStateStore, loadState, QUOTA_DISPLAYS } = await import('./lib/state.js')
 const { advertisedModels, isBakedLevel, isInternalModelId, resolveCatalogModel } = await import('./lib/catalog.js')
 const { estimateRunway, planResume, recordSpend } = await import('./lib/resume.js')
-const { describeEgress, foldEgress, foldEgressFailure, gateAction, parseEgressProbe
+const { describeEgress, foldEgress, foldEgressFailure, gateAction, parseEgressProbe,
+  addressFamily, normalizeEgressRecord, addressesOf
 } = await import('./lib/egress.js')
 const { backoffFor, resetEtiquette, createPacer } = await import('./lib/pacer.js')
 const { classifyRisk, createBreaker } = await import('./lib/risk.js')
@@ -228,6 +229,46 @@ try {
   const offlineRequest = gateAction({ kind: 'request', state: offline, guard: 'on', minIntervalMs: 3000 })
   assert.equal(offlineRequest.allow, true)
   assert.equal(offlineRequest.maxConcurrent, 1)
+
+  /* ------------------------------------------------------------- dual-stack */
+
+  // A dual-stack host answers Cloudflare over IPv6 and ipinfo.io over IPv4.
+  // Both are the same link: alternating between them must never count as a
+  // drift, and each family keeps its own stability clock.
+  assert.equal(addressFamily('240e:476:c81:346c::1'), 'ipv6')
+  assert.equal(addressFamily('171.218.172.156'), 'ipv4')
+  assert.equal(addressFamily('garbage'), '')
+  const v6 = '240e:476:c81:346c:33:a41c:f3fd:9242'
+  const v4 = '171.218.172.156'
+  const v6First = foldEgress(undefined, { ip: v6, loc: 'CN' }, { now: t0 })
+  assert.equal(v6First.activeFamily, 'ipv6')
+  assert.equal(v6First.drifts, 0)
+  // The IPv4 fallback arrives: a new family, not a drift. Both are retained.
+  const thenV4 = foldEgress(v6First, { ip: v4, loc: 'CN' }, { now: t0 + 30_000 })
+  assert.equal(thenV4.drifts, 0, 'a family switch must not count as a drift')
+  assert.equal(thenV4.activeFamily, 'ipv4')
+  assert.deepEqual(addressesOf(thenV4).sort(), [v6, v4].sort())
+  // Back to IPv6, still no drift, and the IPv6 clock was never reset.
+  const backToV6 = foldEgress(thenV4, { ip: v6, loc: 'CN' }, { now: t0 + 60_000 })
+  assert.equal(backToV6.drifts, 0)
+  assert.equal(backToV6.addresses.ipv6.changedAt, t0, 'IPv6 clock survived the IPv4 excursion')
+  assert.equal(describeEgress(backToV6, { now: t0 + 400_000, stableMs: 5 * 60_000, offlineAfterMs: 10 * 60_000 }).phase, 'stable')
+  assert.deepEqual(describeEgress(backToV6, { now: t0 + 400_000 }).addresses.sort(), [v6, v4].sort())
+  // A real change *within* a family still restarts that family's clock.
+  const v6Moved = foldEgress(backToV6, { ip: '240e:476:c81:346c:dead:beef:1:2', loc: 'CN' }, { now: t0 + 90_000 })
+  assert.equal(v6Moved.drifts, 1)
+  assert.equal(v6Moved.addresses.ipv4.drifts, 0, 'the IPv4 family is unaffected')
+  assert.equal(describeEgress(v6Moved, { now: t0 + 150_000, stableMs: 5 * 60_000 }).phase, 'drifting')
+
+  // A pinned address matches when it is either family's known address.
+  const pinnedState = describeEgress(thenV4, { now: t0 + 60_000, stableMs: 5 * 60_000 })
+  assert.ok(pinnedState.addresses.includes(v6), 'the pinned IPv6 is still known while IPv4 is active')
+
+  // A legacy record with an inflated drift count migrates to a clean clock.
+  const legacy = normalizeEgressRecord({ ip: v6, loc: 'CN', at: t0, changedAt: t0, drifts: 1090 })
+  assert.equal(legacy.drifts, 0, 'the bogus drift count is discarded')
+  assert.equal(legacy.addresses.ipv6.ip, v6)
+  assert.equal(legacy.changedAt, t0, 'stability clock anchors at the last measurement')
 
   /* ------------------------------------------------------- risk classification */
 

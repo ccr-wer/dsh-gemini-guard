@@ -20,6 +20,12 @@ problems that other Gemini plugins leave open handled explicitly:
    requests drop to one at a time with a gap. **A failed probe is its own state** —
    an outage reads as `offline` with the reason, never as a stale "stable". It
    lowers the chance of a check; it promises nothing more.
+ 3. **Dual-stack hosts are not mistaken for a moving exit.** IPv4 and IPv6 public
+    addresses on the same link are tracked separately; a probe switching families
+    (Cloudflare answers over IPv6, ipinfo.io over IPv4) is one connection, not a
+    drift. Only a change within the same family restarts the stability clock, and a
+    pinned address matches either family. Old single-address records migrate with
+    their inflated drift counts reset.
 
 It also keeps a **spending ledger** (quota read before and after each request, so
 the page reports the real average cost and roughly how many requests remain) and
